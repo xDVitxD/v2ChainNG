@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag (e.g. v2.4.3-chain.1). Leave empty to only upload artifacts.'
+        description: 'Release tag (e.g. v2.4.3-chain.1). Leave empty to only build artifacts.'
         required: false
         default: ''
 
@@ -20,6 +20,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Init hev-socks5-tunnel submodule
+        run: git submodule update --init --recursive hev-socks5-tunnel
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
@@ -29,7 +32,21 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Ensure libv2ray.aar is present
+      - name: Build libhev-socks5-tunnel.so and libhevsockstun.so
+        run: |
+          NDK_PATH="${ANDROID_NDK_LATEST_HOME:-${ANDROID_NDK_HOME:-}}"
+          if [ -z "$NDK_PATH" ] && [ -d "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/ndk" ]; then
+            NDK_PATH=$(ls -d "${ANDROID_HOME:-$ANDROID_SDK_ROOT}"/ndk/* | sort -V | tail -n 1)
+          fi
+          echo "Using NDK_HOME=$NDK_PATH"
+          export NDK_HOME="$NDK_PATH"
+          sed -i 's/\r$//' compile-hevtun.sh
+          chmod +x compile-hevtun.sh
+          ./compile-hevtun.sh
+          mkdir -p V2rayNG/app/libs
+          cp -r libs/* V2rayNG/app/libs/
+
+      - name: Download libv2ray.aar
         working-directory: V2rayNG
         run: |
           if ! ls app/libs/*.aar 1> /dev/null 2>&1; then
@@ -46,9 +63,8 @@ jobs:
           if [ -n "$KEYSTORE_BASE64" ]; then
             echo "$KEYSTORE_BASE64" | base64 --decode > "${{ runner.temp }}/release.jks"
             echo "KEYSTORE_PATH=${{ runner.temp }}/release.jks" >> "$GITHUB_ENV"
-            echo "Release keystore configured."
           else
-            echo "::error::KEYSTORE_BASE64 secret is missing. Unsigned Android Release APKs cannot be installed."
+            echo "::error::KEYSTORE_BASE64 secret is missing. Add signing secrets in Settings -> Secrets and variables -> Actions."
             exit 1
           fi
 
