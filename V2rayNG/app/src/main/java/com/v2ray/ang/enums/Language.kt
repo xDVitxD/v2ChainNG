@@ -8,14 +8,18 @@ enum class Language(val code: String, val languageTag: String) {
     ENGLISH("en", "en"),
     CHINA("zh-rCN", "zh-CN"),
     TRADITIONAL_CHINESE("zh-rTW", "zh-TW"),
-    VIETNAMESE("vi", "vi"),
-    RUSSIAN("ru", "ru"),
-    PERSIAN("fa", "fa"),
+    HINDI("hi", "hi"),
+    SPANISH("es", "es"),
     ARABIC("ar", "ar"),
-    AZERBAIJANI("az", "az"),
+    FRENCH("fr", "fr"),
     BANGLA("bn", "bn"),
-    BAKHTIARI("bqi-rIR", "bqi-IR"),
-    PORTUGUESE_BR("pt-rBR", "pt-BR");
+    PORTUGUESE_BR("pt-rBR", "pt-BR"),
+    RUSSIAN("ru", "ru"),
+    INDONESIAN("in", "id"),
+    VIETNAMESE("vi", "vi"),
+    PERSIAN("fa", "fa"),
+    AZERBAIJANI("az", "az"),
+    BAKHTIARI("bqi-rIR", "bqi-IR");
 
     val locale: Locale?
         get() = languageTag.takeIf { it.isNotEmpty() }?.let(Locale::forLanguageTag)
@@ -45,15 +49,18 @@ enum class Language(val code: String, val languageTag: String) {
                 } else {
                     CHINA
                 }
-
-                "vi" -> VIETNAMESE
-                "ru" -> RUSSIAN
-                "fa" -> PERSIAN
+                "hi" -> HINDI
+                "es" -> SPANISH
                 "ar" -> ARABIC
-                "az" -> AZERBAIJANI
+                "fr" -> FRENCH
                 "bn" -> BANGLA
-                "bqi" -> BAKHTIARI
                 "pt" -> PORTUGUESE_BR
+                "ru" -> RUSSIAN
+                "id", "in" -> INDONESIAN
+                "vi" -> VIETNAMESE
+                "fa" -> PERSIAN
+                "az" -> AZERBAIJANI
+                "bqi" -> BAKHTIARI
                 else -> AUTO
             }
         }

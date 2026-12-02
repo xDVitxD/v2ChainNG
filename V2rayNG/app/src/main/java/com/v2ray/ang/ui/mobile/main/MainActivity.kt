@@ -17,7 +17,9 @@ import com.v2ray.ang.enums.EConfigType
 import com.v2ray.ang.enums.PermissionType
 import com.v2ray.ang.extension.toast
 import com.v2ray.ang.handler.SettingsChangeManager
+import com.v2ray.ang.handler.ChainShareManager
 import com.v2ray.ang.handler.SettingsManager
+import com.v2ray.ang.ui.mobile.chain.HappInspectorActivity
 import com.v2ray.ang.ui.mobile.AboutActivity
 import com.v2ray.ang.ui.mobile.BackupActivity
 import com.v2ray.ang.ui.mobile.base.HelperBaseComponentActivity
@@ -90,12 +92,37 @@ open class MainActivity : HelperBaseComponentActivity() {
         mainViewModel.onAction(MainAction.Initialize)
 
         checkAndRequestPermission(PermissionType.POST_NOTIFICATIONS) {}
+        handleIncomingChainUri(intent?.dataString)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (intent.getBooleanExtra(AppConfig.EXTRA_REFRESH_AFTER_IMPORT, false)) {
             mainViewModel.onAction(MainAction.RefreshGroups)
+        }
+        handleIncomingChainUri(intent.dataString)
+    }
+
+    private fun handleIncomingChainUri(rawUri: String?) {
+        if (rawUri.isNullOrBlank()) return
+        when {
+            rawUri.startsWith(ChainShareManager.SCHEME_PREFIX, ignoreCase = true) -> {
+                val res = ChainShareManager.importFromChainUri(rawUri)
+                if (res.success && res.chain != null) {
+                    mainViewModel.onAction(MainAction.RefreshGroups)
+                    toast(getString(R.string.chain_imported_toast, res.chain.name, res.importedProfilesCount))
+                } else {
+                    toast(res.errorMessage ?: getString(R.string.chain_import_error_toast))
+                }
+            }
+            rawUri.startsWith("happ://", ignoreCase = true) ||
+                rawUri.startsWith("v2raytun://", ignoreCase = true) ||
+                rawUri.startsWith("incy://", ignoreCase = true) -> {
+                startActivity(
+                    Intent(this, HappInspectorActivity::class.java)
+                        .putExtra(HappInspectorActivity.EXTRA_INITIAL_URL, rawUri)
+                )
+            }
         }
     }
 

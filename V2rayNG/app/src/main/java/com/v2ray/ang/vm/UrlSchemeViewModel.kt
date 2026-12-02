@@ -42,9 +42,8 @@ class UrlSchemeViewModel(application: Application) : BaseViewModel(application) 
             val imported = withContext(Dispatchers.IO) {
                 val decoded = try {
                     URLDecoder.decode(text, "UTF-8")
-                } catch (e: IllegalArgumentException) {
-                    LogUtil.e(AppConfig.TAG, "Malformed encoding in external import", e)
-                    return@withContext false
+                } catch (_: IllegalArgumentException) {
+                    text
                 }
                 val fragment = uri?.fragment.takeIf { source.action == Intent.ACTION_VIEW }
                 val config = if (!fragment.isNullOrEmpty() && Uri.parse(decoded).fragment.isNullOrEmpty()) {

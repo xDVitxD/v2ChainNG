@@ -7,6 +7,7 @@ import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.dto.entities.SubscriptionItem
 import com.v2ray.ang.enums.EConfigType
+import com.v2ray.ang.handler.HappCryptResolver
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.SettingsChangeManager
 import com.v2ray.ang.handler.SettingsManager
@@ -42,7 +43,11 @@ class SubEditViewModel(application: Application) : BaseViewModel(application) {
             return
         }
         if (subItem.url.isNotEmpty()) {
-            if (!Utils.isValidUrl(subItem.url) || (!Utils.isValidSubUrl(subItem.url) && !subItem.allowInsecureUrl)) {
+            val isHappLink = subItem.url.startsWith("happ://", ignoreCase = true) ||
+                subItem.url.startsWith("v2raytun://", ignoreCase = true) ||
+                subItem.url.startsWith("incy://", ignoreCase = true) ||
+                HappCryptResolver.isEncryptedLink(subItem.url)
+            if (!isHappLink && (!Utils.isValidUrl(subItem.url) || (!Utils.isValidSubUrl(subItem.url) && !subItem.allowInsecureUrl))) {
                 return
             }
         }

@@ -3,6 +3,7 @@ package com.v2ray.ang.ui.mobile
 import android.os.Bundle
 import androidx.activity.viewModels
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,6 +18,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -26,11 +28,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -38,6 +42,8 @@ import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.dto.entities.SubscriptionItem
 import com.v2ray.ang.extension.toLongEx
+import com.v2ray.ang.handler.HappCryptResolver
+import com.v2ray.ang.handler.HappSubscriptionManager
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.ui.mobile.base.BaseComponentActivity
 import com.v2ray.ang.ui.mobile.compose.AppTopBar
@@ -47,6 +53,7 @@ import com.v2ray.ang.ui.mobile.compose.NavigationBarsSpacer
 import com.v2ray.ang.ui.mobile.compose.ServerSelectListDialog
 import com.v2ray.ang.ui.mobile.compose.SettingsSwitchItem
 import com.v2ray.ang.ui.mobile.compose.verticalScrollbar
+import com.v2ray.ang.util.JsonUtil
 import com.v2ray.ang.util.Utils
 import com.v2ray.ang.vm.SubEditViewModel
 import kotlinx.coroutines.launch
@@ -103,6 +110,7 @@ fun SubEditScreen(
     onSave: (SubscriptionItem) -> Unit,
     onDelete: () -> Unit
 ) {
+    val context = LocalContext.current
     var remarks by rememberSaveable { mutableStateOf(initial.remarks.orEmpty()) }
     var isRemarksError by rememberSaveable { mutableStateOf(false) }
     var url by rememberSaveable { mutableStateOf(initial.url.orEmpty()) }
@@ -156,9 +164,13 @@ fun SubEditScreen(
                     }
                     IconButton(onClick = {
                         val remarksErr = remarks.isBlank()
-                        val urlErr = url.isNotEmpty() && (
-                                !Utils.isValidUrl(url) || (!Utils.isValidSubUrl(url) && !allowInsecureUrl)
-                                )
+                        val isHappOrWrapperUrl = url.startsWith("happ://", ignoreCase = true) ||
+                            url.startsWith("v2raytun://", ignoreCase = true) ||
+                            url.startsWith("incy://", ignoreCase = true) ||
+                            HappCryptResolver.isEncryptedLink(url)
+                        val urlErr = url.isNotEmpty() && !isHappOrWrapperUrl && (
+                            !Utils.isValidUrl(url) || (!Utils.isValidSubUrl(url) && !allowInsecureUrl)
+                            )
                         val intervalErr = autoUpdate && updateInterval.toLongEx() < AppConfig.SUBSCRIPTION_MIN_INTERVAL_MINUTES
 
                         isRemarksError = remarksErr
@@ -202,6 +214,36 @@ fun SubEditScreen(
             )
             FormTextField(stringResource(R.string.sub_setting_user_agent), userAgent, { userAgent = it })
             FormTextField(stringResource(R.string.sub_setting_request_headers), requestHeaders, { requestHeaders = it })
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                OutlinedButton(onClick = {
+                    userAgent = HappSubscriptionManager.DEFAULT_HAPP_USER_AGENT
+                    requestHeaders = JsonUtil.toJson(HappSubscriptionManager.buildHappHeadersMap(context))
+                }) { Text("HAPP + HWID", fontSize = 11.sp) }
+                OutlinedButton(onClick = {
+                    userAgent = HappSubscriptionManager.DEFAULT_V2RAYTUN_USER_AGENT
+                    requestHeaders = JsonUtil.toJson(
+                        mapOf("x-hwid" to HappSubscriptionManager.computeStableDeviceHwid(context))
+                    )
+                }) { Text("v2RayTun", fontSize = 11.sp) }
+                OutlinedButton(onClick = {
+                    userAgent = HappSubscriptionManager.DEFAULT_INCY_USER_AGENT
+                    requestHeaders = JsonUtil.toJson(
+                        mapOf("x-hwid" to HappSubscriptionManager.computeStableDeviceHwid(context))
+                    )
+                }) { Text("INCY", fontSize = 11.sp) }
+                OutlinedButton(onClick = {
+                    userAgent = ""
+                    requestHeaders = ""
+                }) { Text(stringResource(R.string.logcat_clear), fontSize = 11.sp) }
+            }
+
             FormTextField(stringResource(R.string.sub_setting_filter), filter, { filter = it })
             SettingsSwitchItem(
                 title = stringResource(R.string.sub_setting_enable),

@@ -46,7 +46,7 @@
         android:allowBackup="true"
         android:banner="@mipmap/ic_banner"
         android:icon="@mipmap/ic_launcher"
-        android:label="@string/app_name"
+        android:label="@string/app_name_chain"
         android:networkSecurityConfig="@xml/network_security_config"
         android:supportsRtl="true"
         android:theme="@style/AppThemeDayNight.NoActionBar"
@@ -235,7 +235,7 @@
             android:enabled="true"
             android:exported="false"
             android:foregroundServiceType="specialUse"
-            android:label="@string/app_name"
+            android:label="@string/app_name_chain"
             android:permission="android.permission.BIND_VPN_SERVICE"
             android:process=":daemon"
             tools:ignore="VpnServicePolicy">
@@ -254,7 +254,7 @@
             android:name=".service.CoreProxyOnlyService"
             android:exported="false"
             android:foregroundServiceType="specialUse"
-            android:label="@string/app_name"
+            android:label="@string/app_name_chain"
             android:process=":daemon">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
@@ -265,7 +265,7 @@
             android:name=".service.CoreRootService"
             android:exported="false"
             android:foregroundServiceType="specialUse"
-            android:label="@string/app_name"
+            android:label="@string/app_name_chain"
             android:process=":daemon">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
@@ -378,6 +378,38 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/cache_paths" />
         </provider>
+
+        <!-- Chain Mod: Unlimited Proxy Chain Editor (Classic & Pro Mode) -->
+        <activity
+            android:name=".ui.mobile.chain.ChainEditorActivity"
+            android:exported="false"
+            android:windowSoftInputMode="stateUnchanged|adjustResize" />
+
+        <!-- Chain Mod: HAPP Subscription & Raw Link Inspector -->
+        <activity
+            android:name=".ui.mobile.chain.HappInspectorActivity"
+            android:exported="true"
+            android:launchMode="singleTask">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="happ" />
+            </intent-filter>
+        </activity>
+
+        <!-- Chain Mod: Deep-link receiver for v2chain:// links -->
+        <activity-alias
+            android:name=".ui.mobile.chain.ChainUriImportAlias"
+            android:exported="true"
+            android:targetActivity=".ui.mobile.main.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="v2chain" />
+            </intent-filter>
+        </activity-alias>
 
     </application>
 

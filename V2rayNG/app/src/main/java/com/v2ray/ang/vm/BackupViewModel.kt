@@ -6,8 +6,10 @@ import com.tencent.mmkv.MMKV
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.dto.entities.WebDavConfig
+import com.v2ray.ang.handler.ChainStorageManager
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.SettingsChangeManager
+import com.v2ray.ang.handler.SubscriptionUpdater
 import com.v2ray.ang.handler.WebDavManager
 import com.v2ray.ang.util.LogUtil
 import com.v2ray.ang.util.ZipUtil
@@ -218,6 +220,11 @@ class BackupViewModel(application: Application) : BaseViewModel(application) {
             return Pair(false, "")
         }
 
+        runCatching {
+            File(backupDir, "chain_mod_backup.json")
+                .writeText(ChainStorageManager.exportChainModBackupJson(), Charsets.UTF_8)
+        }
+
         return if (ZipUtil.zipFromFolder(backupDir, outputZipFilePath)) {
             Pair(true, outputZipFilePath)
         } else {
@@ -234,6 +241,13 @@ class BackupViewModel(application: Application) : BaseViewModel(application) {
                 }
 
                 val count = MMKV.restoreAllFromDirectory(backupDir.absolutePath)
+                val chainBackup = File(backupDir, "chain_mod_backup.json")
+                if (chainBackup.exists()) {
+                    runCatching {
+                        ChainStorageManager.importChainModBackupJson(chainBackup.readText(Charsets.UTF_8))
+                    }
+                }
+                SubscriptionUpdater.syncHappSubscriptions(forceReschedule = true)
                 SettingsChangeManager.makeSetupGroupTab()
                 SettingsChangeManager.makeRestartService()
                 count > 0

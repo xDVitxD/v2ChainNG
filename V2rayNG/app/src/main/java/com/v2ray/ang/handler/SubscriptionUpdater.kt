@@ -55,6 +55,8 @@ object SubscriptionUpdater {
             AppConfig.TAG,
             "SubscriptionUpdater: sync complete forceReschedule=$forceReschedule"
         )
+
+        syncHappSubscriptions(context, forceReschedule)
     }
 
     /**
@@ -183,6 +185,73 @@ object SubscriptionUpdater {
                 SubscriptionUpdateMessage(AppConfig.MSG_SUB_UPDATE_START, true, listOf(subId))
             )
 
+            return Result.success()
+        }
+    }
+
+    private const val HAPP_SUB_UPDATE_WORK = "v2chain_happ_auto_update"
+
+    fun syncHappSubscriptions(
+        context: Context = AngApplication.application,
+        forceReschedule: Boolean = false
+    ) {
+        val rw = RemoteWorkManager.getInstance(context)
+        if (!ChainStorageManager.isHappAutoUpdateEnabled()) {
+            rw.cancelUniqueWork(HAPP_SUB_UPDATE_WORK)
+            return
+        }
+        val subs = ChainStorageManager.loadHappSubscriptions()
+        if (subs.isEmpty()) {
+            rw.cancelUniqueWork(HAPP_SUB_UPDATE_WORK)
+            return
+        }
+        val minIntervalHours = subs
+            .map { if (it.updateIntervalHours > 0) it.updateIntervalHours else 12 }
+            .minOrNull() ?: 12
+        val intervalMinutes = maxOf(60L, minIntervalHours.toLong() * 60L)
+
+        val request = PeriodicWorkRequestBuilder<HappUpdateTask>(intervalMinutes, TimeUnit.MINUTES)
+            .setConstraints(
+                Constraints.Builder()
+                    .setRequiredNetworkType(NetworkType.CONNECTED)
+                    .build()
+            )
+            .build()
+
+        rw.enqueueUniquePeriodicWork(
+            HAPP_SUB_UPDATE_WORK,
+            if (forceReschedule) ExistingPeriodicWorkPolicy.REPLACE else ExistingPeriodicWorkPolicy.KEEP,
+            request
+        )
+    }
+
+    class HappUpdateTask(context: Context, params: WorkerParameters) :
+        CoroutineWorker(context, params) {
+
+        override suspend fun doWork(): Result {
+            if (!ChainStorageManager.isHappAutoUpdateEnabled()) return Result.success()
+            val now = System.currentTimeMillis()
+            val subs = ChainStorageManager.loadHappSubscriptions()
+            var anyUpdated = false
+            for (sub in subs) {
+                val intervalHours = if (sub.updateIntervalHours > 0) sub.updateIntervalHours else 12
+                val dueAt = sub.lastUpdatedAt + intervalHours * 3600_000L
+                if (now >= dueAt && sub.url.isNotBlank()) {
+                    val res = HappSubscriptionManager.fetchSubscription(
+                        context = applicationContext,
+                        rawUrl = sub.url,
+                        customTitle = sub.title,
+                        overrideUserAgent = sub.userAgent,
+                        overrideSendHwid = sub.sendHwid,
+                        overrideCustomHwid = sub.customHwid,
+                        existingId = sub.id
+                    )
+                    if (res.success) anyUpdated = true
+                }
+            }
+            if (anyUpdated) {
+                runCatching { ChainConfigGenerator.rebuildAllLinkedChains(applicationContext) }
+            }
             return Result.success()
         }
     }

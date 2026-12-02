@@ -1116,6 +1116,9 @@ object CoreConfigManager {
         val preferIpv6 = MmkvManager.decodeSettingsBool(AppConfig.PREF_PREFER_IPV6) == true
 
         for (item in proxyOutboundList) {
+            if (!item.streamSettings?.sockopt?.dialerProxy.isNullOrEmpty()) {
+                continue
+            }
             val domain = item.getServerAddress()
             if (domain.isNullOrEmpty()) {
                 continue

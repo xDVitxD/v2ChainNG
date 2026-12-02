@@ -67,3 +67,15 @@ V2rayNG/app/google-services.json
 # Ignore OS-specific files
 Thumbs.db
 .DS_Store
+
+# v2ChainNG local dev & secrets
+local.properties
+*.jks
+*.keystore
+dump.ps1
+ai_context*.txt
+apply_locales.*
+apply_v2chain_polish.py
+translate_core_strings.py
+fix_tests_and_verify.py
+prepare_github_release.py

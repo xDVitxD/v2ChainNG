@@ -32,6 +32,8 @@ import com.v2ray.ang.AppConfig
 import com.v2ray.ang.AppConfig.VPN
 import com.v2ray.ang.R
 import com.v2ray.ang.handler.AppLocaleManager
+import com.v2ray.ang.handler.ChainStorageManager
+import com.v2ray.ang.handler.SubscriptionUpdater
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.MmkvManager.rememberMmkvBool
 import com.v2ray.ang.handler.MmkvManager.rememberMmkvString
@@ -95,6 +97,8 @@ fun SettingsScreen(
     var observatorySettingsExpanded by rememberSaveable { mutableStateOf(false) }
     var advancedSettingsExpanded by rememberSaveable { mutableStateOf(true) }
     var modeSettingsExpanded by rememberSaveable { mutableStateOf(true) }
+    var chainModSettingsExpanded by rememberSaveable { mutableStateOf(true) }
+    var happSettingsExpanded by rememberSaveable { mutableStateOf(true) }
 
     var localDns by rememberMmkvBool(AppConfig.PREF_LOCAL_DNS_ENABLED, false)
     var fakeDns by rememberMmkvBool(AppConfig.PREF_FAKE_DNS_ENABLED, false)
@@ -166,6 +170,16 @@ fun SettingsScreen(
     var delayTestUrl by rememberMmkvString(AppConfig.PREF_DELAY_TEST_URL, "")
     var realPingConcurrency by rememberMmkvString(AppConfig.PREF_REAL_PING_CONCURRENCY, "16")
     var ipApiUrl by rememberMmkvString(AppConfig.PREF_IP_API_URL, "")
+
+    // Chain Mod & HAPP Inspector preferences
+    var chainProMode by rememberMmkvBool(ChainStorageManager.PREF_CHAIN_PRO_MODE, false)
+    var chainLiveJson by rememberMmkvBool(ChainStorageManager.PREF_CHAIN_LIVE_JSON, true)
+    var chainHideBanner by rememberMmkvBool(ChainStorageManager.PREF_CHAIN_HIDE_EDITOR_BANNER, false)
+    var happUserAgent by rememberMmkvString(ChainStorageManager.PREF_HAPP_USER_AGENT, ChainStorageManager.DEFAULT_HAPP_UA)
+    var happSendHwid by rememberMmkvBool(ChainStorageManager.PREF_HAPP_SEND_HWID, true)
+    var happCustomHwid by rememberMmkvString(ChainStorageManager.PREF_HAPP_CUSTOM_HWID, "")
+    var happAllowCopyAll by rememberMmkvBool(ChainStorageManager.PREF_HAPP_ALLOW_COPY_ALL, true)
+    var happAutoUpdate by rememberMmkvBool(ChainStorageManager.PREF_HAPP_AUTO_UPDATE, true)
 
     val isVpn = mode == VPN
     val hevTunEnabled = isVpn && useHevTun
@@ -721,6 +735,73 @@ fun SettingsScreen(
                         } else {
                             lanSharing = newValue
                         }
+                    }
+                )
+            }
+
+            CollapsiblePreferenceGroupHeader(
+                title = stringResource(R.string.title_pref_chain_mod_category),
+                expanded = chainModSettingsExpanded,
+                onExpandedChange = { chainModSettingsExpanded = it }
+            )
+            if (chainModSettingsExpanded) {
+                SettingsSwitchItem(
+                    title = stringResource(R.string.title_pref_chain_pro_mode),
+                    summary = stringResource(R.string.summary_pref_chain_pro_mode),
+                    checked = chainProMode,
+                    onCheckedChange = { chainProMode = it }
+                )
+                SettingsSwitchItem(
+                    title = stringResource(R.string.title_pref_chain_live_json),
+                    summary = stringResource(R.string.summary_pref_chain_live_json),
+                    checked = chainLiveJson,
+                    enabled = chainProMode,
+                    onCheckedChange = { chainLiveJson = it }
+                )
+                SettingsSwitchItem(
+                    title = stringResource(R.string.title_pref_chain_show_banner),
+                    summary = stringResource(R.string.summary_pref_chain_show_banner),
+                    checked = !chainHideBanner,
+                    onCheckedChange = { chainHideBanner = !it }
+                )
+            }
+
+            CollapsiblePreferenceGroupHeader(
+                title = stringResource(R.string.title_pref_happ_category),
+                expanded = happSettingsExpanded,
+                onExpandedChange = { happSettingsExpanded = it }
+            )
+            if (happSettingsExpanded) {
+                SettingsEditItem(
+                    title = stringResource(R.string.title_pref_happ_ua),
+                    value = happUserAgent,
+                    onValueChanged = { happUserAgent = it }
+                )
+                SettingsSwitchItem(
+                    title = stringResource(R.string.title_pref_happ_send_hwid),
+                    summary = stringResource(R.string.summary_pref_happ_send_hwid),
+                    checked = happSendHwid,
+                    onCheckedChange = { happSendHwid = it }
+                )
+                SettingsEditItem(
+                    title = stringResource(R.string.title_pref_happ_custom_hwid),
+                    value = happCustomHwid,
+                    enabled = happSendHwid,
+                    onValueChanged = { happCustomHwid = it }
+                )
+                SettingsSwitchItem(
+                    title = stringResource(R.string.title_pref_happ_allow_copy),
+                    summary = stringResource(R.string.summary_pref_happ_allow_copy),
+                    checked = happAllowCopyAll,
+                    onCheckedChange = { happAllowCopyAll = it }
+                )
+                SettingsSwitchItem(
+                    title = stringResource(R.string.title_pref_happ_auto_update),
+                    summary = stringResource(R.string.summary_pref_happ_auto_update),
+                    checked = happAutoUpdate,
+                    onCheckedChange = {
+                        happAutoUpdate = it
+                        SubscriptionUpdater.syncHappSubscriptions(forceReschedule = true)
                     }
                 )
             }

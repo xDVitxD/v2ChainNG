@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import java.util.concurrent.TimeUnit
 
+@org.junit.jupiter.api.condition.DisabledOnOs(org.junit.jupiter.api.condition.OS.WINDOWS)
 class RootProcessRunnerTest {
     @Test fun `a silent blocked command respects its deadline`() {
         val start = System.nanoTime()

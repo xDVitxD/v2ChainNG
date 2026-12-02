@@ -1,5 +1,6 @@
 package com.v2ray.ang.handler
 
+import com.v2ray.ang.AngApplication
 import android.content.Context
 import android.graphics.Bitmap
 import android.text.TextUtils
@@ -187,17 +188,21 @@ object AngConfigManager {
      */
     fun importBatchConfig(server: String?, subid: String, append: Boolean): Pair<Int, Int> {
         return try {
-            var count = parseBatchConfig(Utils.decode(server), subid, append)
+            val normalized = preprocessHappAndWrapperInput(server)
+            var count = parseBatchConfig(Utils.decode(normalized), subid, append)
             if (count <= 0) {
-                count = parseBatchConfig(server, subid, append)
+                count = parseBatchConfig(normalized, subid, append)
             }
             if (count <= 0) {
-                count = parseCustomConfigServer(server, subid, append)
+                count = parseJsonAsCleanUris(normalized, subid, append)
+            }
+            if (count <= 0) {
+                count = parseCustomConfigServer(normalized, subid, append)
             }
 
-            var countSub = parseBatchSubscription(server)
+            var countSub = parseBatchSubscription(normalized)
             if (countSub <= 0) {
-                countSub = parseBatchSubscription(Utils.decode(server))
+                countSub = parseBatchSubscription(Utils.decode(normalized))
             }
             if (countSub > 0) {
                 updateConfigViaSubAll()
@@ -208,6 +213,38 @@ object AngConfigManager {
             LogUtil.e(AppConfig.TAG, "Failed to store imported profiles", e)
             0 to 0
         }
+    }
+
+    /**
+     * Разворачивает happ://add/, v2raytun://import/, incy://add/, встроенные в http(s):// ссылки
+     * и расшифровывает happ://crypt..crypt5/ и v2raytun://crypt/ построчно.
+     */
+    private fun preprocessHappAndWrapperInput(raw: String?): String? {
+        if (raw.isNullOrBlank()) return raw
+        val out = mutableListOf<String>()
+        for (line in raw.lines()) {
+            val trimmed = line.trim()
+            if (trimmed.isEmpty()) continue
+            var cur = trimmed
+            repeat(4) {
+                val unwrapped = HappCryptResolver.unwrapLink(cur)
+                if (unwrapped.isNotEmpty() && unwrapped != cur) {
+                    cur = unwrapped
+                }
+                if (HappCryptResolver.isEncryptedLink(cur)) {
+                    val dec = HappCryptResolver.resolve(cur)
+                    if (dec.success && !dec.decryptedText.isNullOrBlank()) {
+                        cur = dec.decryptedText.trim()
+                    } else {
+                        return@repeat
+                    }
+                } else {
+                    return@repeat
+                }
+            }
+            out.add(cur)
+        }
+        return out.joinToString("\n")
     }
 
     /**
@@ -483,12 +520,10 @@ object AngConfigManager {
      */
     fun updateConfigViaSub(it: SubscriptionCache): SubscriptionUpdateResult {
         try {
-            // Check if disabled
             if (!it.subscription.enabled) {
                 return SubscriptionUpdateResult(skipCount = 1)
             }
 
-            // Validate subscription info
             if (TextUtils.isEmpty(it.guid)
                 || TextUtils.isEmpty(it.subscription.remarks)
                 || TextUtils.isEmpty(it.subscription.url)
@@ -496,7 +531,27 @@ object AngConfigManager {
                 return SubscriptionUpdateResult(skipCount = 1)
             }
 
-            val url = HttpUtil.toIdnUrl(it.subscription.url)
+            // Разворачиваем и расшифровываем happ://, v2raytun://, incy://, если ссылка сохранена в подписке как есть
+            val resolvedUrl = when (val resolved = HappSubscriptionManager.resolveHappInput(it.subscription.url)) {
+                is HappSubscriptionManager.ResolvedHappInput.InlinePayload -> {
+                    val count = parseConfigViaSub(resolved.payload, it.guid, false)
+                    return if (count > 0) {
+                        it.subscription.lastUpdated = System.currentTimeMillis()
+                        MmkvManager.encodeSubscription(it.guid, it.subscription)
+                        runCatching { ChainConfigGenerator.rebuildAllLinkedChains(AngApplication.application) }
+                        SubscriptionUpdateResult(configCount = count, successCount = 1)
+                    } else {
+                        SubscriptionUpdateResult(failureCount = 1)
+                    }
+                }
+                is HappSubscriptionManager.ResolvedHappInput.RemoteUrl -> resolved.url
+                is HappSubscriptionManager.ResolvedHappInput.Error -> {
+                    LogUtil.w(AppConfig.TAG, "Update subscription resolve failed: ${resolved.message}")
+                    return SubscriptionUpdateResult(failureCount = 1)
+                }
+            }
+
+            val url = HttpUtil.toIdnUrl(resolvedUrl)
             if (!Utils.isValidUrl(url)) {
                 return SubscriptionUpdateResult(failureCount = 1)
             }
@@ -506,14 +561,19 @@ object AngConfigManager {
                 }
             }
             LogUtil.i(AppConfig.TAG, url)
-            val userAgent = it.subscription.userAgent
+
+            val rawUa = it.subscription.userAgent
+            val userAgent = rawUa?.takeIf { s -> s.isNotBlank() }?.let { ua ->
+                HappSubscriptionManager.resolveUserAgentAlias(ua)
+            }
             val requestHeaders = it.subscription.requestHeaders
             val proxyUsername = SettingsManager.getSocksUsername()
             val proxyPassword = SettingsManager.getSocksPassword()
 
-            // Account info (traffic, expiry, support link) the panel sends in the response headers.
             var usageInfo: SubscriptionUsageInfo? = null
-            val captureUsageInfo: (Headers) -> Unit = { headers ->
+            var encryptTag: String? = null
+            val captureHeaders: (Headers) -> Unit = { headers ->
+                encryptTag = headers["Encrypt-Tag"]
                 usageInfo = SubscriptionInfoParser.parse(
                     userInfo = headers["Subscription-Userinfo"],
                     profileTitle = headers["Profile-Title"],
@@ -522,47 +582,79 @@ object AngConfigManager {
                 )
             }
 
-            var configText = try {
-                val httpPort = SettingsManager.getHttpPort()
-                HttpUtil.getUrlContentWithUserAgent(
-                    UrlContentRequest(
-                        url = url,
-                        userAgent = userAgent,
-                        requestHeaders = requestHeaders,
-                        timeout = 15000,
-                        httpPort = httpPort,
-                        proxyUsername = proxyUsername,
-                        proxyPassword = proxyPassword
-                    ),
-                    captureUsageInfo
-                )
-            } catch (e: Exception) {
-                LogUtil.e(AppConfig.ANG_PACKAGE, "Update subscription: proxy not ready or other error", e)
-                ""
-            }
-            if (configText.isEmpty()) {
-                configText = try {
+            fun fetchOnce(ua: String?, hdrs: String?): String {
+                encryptTag = null
+                var body = try {
+                    val httpPort = SettingsManager.getHttpPort()
                     HttpUtil.getUrlContentWithUserAgent(
                         UrlContentRequest(
                             url = url,
-                            userAgent = userAgent,
-                            requestHeaders = requestHeaders
+                            userAgent = ua,
+                            requestHeaders = hdrs,
+                            timeout = 15000,
+                            httpPort = httpPort,
+                            proxyUsername = proxyUsername,
+                            proxyPassword = proxyPassword
                         ),
-                        captureUsageInfo
+                        captureHeaders
                     )
                 } catch (e: Exception) {
-                    LogUtil.e(AppConfig.TAG, "Update subscription: Failed to get URL content with user agent", e)
+                    LogUtil.e(AppConfig.ANG_PACKAGE, "Update subscription: proxy not ready or other error", e)
                     ""
                 }
-            }
-            if (configText.isEmpty()) {
-                return SubscriptionUpdateResult(failureCount = 1)
+                if (body.isEmpty()) {
+                    body = try {
+                        HttpUtil.getUrlContentWithUserAgent(
+                            UrlContentRequest(
+                                url = url,
+                                userAgent = ua,
+                                requestHeaders = hdrs
+                            ),
+                            captureHeaders
+                        )
+                    } catch (e: Exception) {
+                        LogUtil.e(AppConfig.TAG, "Update subscription: Failed to get URL content with user agent", e)
+                        ""
+                    }
+                }
+                if (body.isNotEmpty() && !encryptTag.isNullOrBlank()) {
+                    val decrypted = HappCryptResolver.decryptResponseBody(
+                        url = url,
+                        body = body.toByteArray(Charsets.ISO_8859_1),
+                        encryptTag = encryptTag
+                    )
+                    body = String(decrypted, Charsets.UTF_8)
+                }
+                return body
             }
 
-            val count = parseConfigViaSub(configText, it.guid, false)
+            var configText = fetchOnce(userAgent, requestHeaders)
+            var count = if (configText.isNotEmpty()) parseConfigViaSub(configText, it.guid, false) else 0
+
+            // Авто-фолбэк для HAPP-панелей, требующих Happ UA и x-hwid (если у подписки не задан свой UA)
+            if (count <= 0 && userAgent.isNullOrBlank()) {
+                val happHeadersJson = if (ChainStorageManager.isHappSendHwidEnabled()) {
+                    val merged = LinkedHashMap(JsonUtil.parseHeadersToMap(requestHeaders))
+                    for ((k, v) in HappSubscriptionManager.buildHappHeadersMap(AngApplication.application)) {
+                        merged.putIfAbsent(k, v)
+                    }
+                    JsonUtil.toJson(merged)
+                } else {
+                    requestHeaders
+                }
+                val happUa = ChainStorageManager.getHappUserAgent()
+                    .takeIf { s -> s.isNotBlank() }
+                    ?.let { ua -> HappSubscriptionManager.resolveUserAgentAlias(ua) }
+                    ?: HappSubscriptionManager.DEFAULT_HAPP_USER_AGENT
+                LogUtil.i(AppConfig.TAG, "Update subscription: retrying with HAPP UA=$happUa")
+                configText = fetchOnce(happUa, happHeadersJson)
+                if (configText.isNotEmpty()) {
+                    count = parseConfigViaSub(configText, it.guid, false)
+                }
+            }
+
             if (count > 0) {
                 it.subscription.lastUpdated = System.currentTimeMillis()
-                // Replaced on every successful update so the box disappears if the panel stops sending the headers.
                 it.subscription.usageInfo = usageInfo
                 MmkvManager.encodeSubscription(it.guid, it.subscription)
                 LogUtil.i(AppConfig.TAG, "Subscription updated: ${it.subscription.remarks}, $count configs")
@@ -571,7 +663,6 @@ object AngConfigManager {
                     successCount = 1
                 )
             } else {
-                // Got response but no valid configs parsed
                 return SubscriptionUpdateResult(failureCount = 1)
             }
         } catch (e: Exception) {
@@ -624,16 +715,28 @@ object AngConfigManager {
      * @return The number of configurations parsed.
      */
     private fun parseConfigViaSub(server: String?, subid: String, append: Boolean): Int {
-        var count = parseBatchConfig(Utils.decode(server), subid, append)
+        if (server.isNullOrBlank()) return 0
+        val effective = HappSubscriptionManager.decryptEmbeddedCryptBlocks(server)
+
+        var count = parseBatchConfig(Utils.decode(effective), subid, append)
         if (count <= 0) {
-            count = parseBatchConfig(server, subid, append)
+            count = parseBatchConfig(effective, subid, append)
         }
         if (count <= 0) {
-            count = parseCustomConfigServer(server, subid, append)
+            count = parseJsonAsCleanUris(effective, subid, append)
+        }
+        if (count <= 0) {
+            count = parseCustomConfigServer(effective, subid, append)
         }
         return count
     }
 
+    private fun parseJsonAsCleanUris(server: String?, subid: String, append: Boolean): Int {
+        if (server.isNullOrBlank()) return 0
+        val uris = HappSubscriptionManager.extractCleanUrisFromPayload(server, skipIfChainedJson = true)
+        if (uris.isEmpty()) return 0
+        return parseBatchConfig(uris.joinToString("\n"), subid, append)
+    }
     /**
      * Imports a URL as a subscription.
      *
