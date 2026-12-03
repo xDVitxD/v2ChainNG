@@ -2,7 +2,32 @@
 
 A modified Android client based on [2dust/v2rayNG](https://github.com/2dust/v2rayNG) (Xray-core) featuring an **unlimited-length Proxy Chain builder**, **HAPP / v2RayTun / INCY link & subscription compatibility**, **Sing-box export**, and **10-language UI localization**.
 
+> **AI-Built Mod:** This modification was created using **Gemini 4 Neon** with **High** reasoning effort.
+
 [Русская версия ниже](#описание-на-русском)
+
+---
+
+## Screenshots
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/01_profiles.webp" width="250" alt="Profiles & Active Chain" /></td>
+    <td align="center"><img src="docs/screenshots/02_chains_tab.webp" width="250" alt="Chains Tab" /></td>
+    <td align="center"><img src="docs/screenshots/03_chain_editor.webp" width="250" alt="Chain Editor" /></td>
+  </tr>
+  <tr>
+    <td align="center"><sub><b>Profiles & Active Chain</b></sub></td>
+    <td align="center"><sub><b>Chains Tab</b></sub></td>
+    <td align="center"><sub><b>Chain Editor</b></sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/04_happ_subscriptions.webp" width="250" alt="HAPP Subscriptions" /></td>
+  </tr>
+  <tr>
+    <td align="center"><sub><b>HAPP Subscriptions</b></sub></td>
+  </tr>
+</table>
 
 ---
 
@@ -34,6 +59,29 @@ cd V2rayNG
 
 **v2ChainNG** — модифицированный Android-клиент на базе [2dust/v2rayNG](https://github.com/2dust/v2rayNG) с расширенным конструктором цепочек прокси, полной совместимостью с форматами подписок/ссылок HAPP, v2RayTun и INCY, экспортом в Sing-box и локализацией на 10 языков.
 
+> **О разработке:** Мод создан нейросетью **Gemini 4 Neon** с рассуждением на **High**.
+
+### Скриншоты
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/01_profiles.webp" width="250" alt="Профили и активная цепочка" /></td>
+    <td align="center"><img src="docs/screenshots/02_chains_tab.webp" width="250" alt="Вкладка «Цепочки»" /></td>
+    <td align="center"><img src="docs/screenshots/03_chain_editor.webp" width="250" alt="Редактор цепочки" /></td>
+  </tr>
+  <tr>
+    <td align="center"><sub><b>Профили и активная цепочка</b></sub></td>
+    <td align="center"><sub><b>Вкладка «Цепочки»</b></sub></td>
+    <td align="center"><sub><b>Редактор цепочки</b></sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/04_happ_subscriptions.webp" width="250" alt="HAPP Подписки" /></td>
+  </tr>
+  <tr>
+    <td align="center"><sub><b>HAPP Подписки</b></sub></td>
+  </tr>
+</table>
+
 ### Основные возможности
 * **Цепочки прокси любой длины** (`Вход → Транзит → … → Выход`) на `sockopt.dialerProxy`, Классический и компактный **Pro-режим (100+ узлов)**, массовые операции, живой предпросмотр JSON и скрываемый баннер режима.
 * **Диагностика и отказоустойчивость:** пошаговый **Пинг по хопам**, проверка совместимости протоколов (UDP поверх HTTP, авто-отключение `mux`, очистка `fragment` на внутренних хопах), резервные узлы (**Failover** через `balancers` + `observatory leastPing`) и авто-пересборка цепочек при обновлении подписок.
@@ -44,6 +92,7 @@ cd V2rayNG
 
 ## Credits & License
 
+* Mod created with **Gemini 4 Neon** (High reasoning).
 * Based on [2dust/v2rayNG](https://github.com/2dust/v2rayNG) — licensed under **GNU General Public License v3.0 (GPLv3)** (see `LICENSE`).
 * HAPP / v2RayTun / INCY link cryptography and conversion logic ported from [Omegaplexx/hpwnr](https://github.com/Omegaplexx/hpwnr) by **slavrom21 & Omegaplex**.
 
