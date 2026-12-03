@@ -39,7 +39,7 @@ jobs:
           ./gradlew testPlaystoreDebugUnitTest assemblePlaystoreDebug -PABI_FILTERS=arm64-v8a
 
       - name: Upload Debug APK artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: v2ChainNG-debug-arm64
           path: V2rayNG/app/build/outputs/apk/playstore/debug/*.apk
